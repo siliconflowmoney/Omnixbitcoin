@@ -283,4 +283,445 @@ button{cursor:pointer}
     <div class="payRow"><div class="label">Account name</div><div class="v" id="payName">…</div></div>
     <div class="payRow"><div class="label">Bank</div><div class="v" id="payBank">…</div></div>
     <div class="payRow"><div class="label">Account number</div><div class="v" id="payNum">…</div></div>
-    <div class="sendBox"><div class="l">SEND EXACTLY T
+    <div class="sendBox"><div class="l">SEND EXACTLY THIS AMOUNT</div><div class="a" id="sendAmt">₦0</div></div>
+  </div>
+  <button class="btn green" id="paidBtn" onclick="paidTap()">I HAVE PAID</button>
+  <div class="warnBox" id="buyWarn"></div>
+  <button class="btn" style="margin-top:10px" onclick="closeBuy()">Close</button>
+</div></div>
+
+<div class="modal" id="pkgModal"><div class="sheet">
+  <div class="pkgHead"><div><h2 id="pkgTitle">Package</h2><div class="sub" id="pkgSub"></div></div>
+    <button class="circ" onclick="closeModal('pkgModal')" aria-label="Close">✕</button></div>
+  <div class="heroVal" id="pVal">₦0</div>
+  <div class="heroRow"><span class="pill flat" id="pPct">0.00%</span><span class="muted" id="pWhen"></span></div>
+  <div class="chartBox" id="pChart" style="margin-top:8px"></div>
+  <div class="statsRow" id="pStats"></div>
+  <div class="notice">This chart is shared by everyone in this package. It moves with the returns posted by the business and can go down as well as up.</div>
+</div></div>
+
+<div class="modal" id="wdModal"><div class="sheet">
+  <h2>Withdraw</h2>
+  <div class="sub">Pick a package to cash out at its current value.</div>
+  <div id="wdList"></div>
+  <div id="wdForm" class="hide">
+    <div class="sectionTitle" style="margin-top:8px">Where should we send the money?</div>
+    <div class="field"><label>Bank name</label><input id="wdBank" type="text" placeholder="e.g. GTBank"></div>
+    <div class="field"><label>Account number</label><input id="wdNum" type="text" inputmode="numeric" placeholder="10-digit account number"></div>
+    <div class="field"><label>Account name</label><input id="wdName" type="text" placeholder="Name on the account"></div>
+    <button class="btn green" id="wdSubmit" onclick="submitWithdraw()">Request withdrawal</button>
+  </div>
+  <div class="msg" id="wdMsg"></div>
+  <button class="btn" style="margin-top:6px" onclick="closeModal('wdModal')">Close</button>
+</div></div>
+
+<div class="modal" id="zeroModal"><div class="sheet">
+  <div class="bigWarn"><div class="ico">⚠️</div><h2>Your balance is 0.00</h2>
+    <p>Go and buy and start earning. Withdraw opens after you own a package.</p>
+    <button class="btn green" onclick="closeModal('zeroModal');scrollToLadder()">Buy a package</button>
+    <button class="btn" style="margin-top:10px" onclick="closeModal('zeroModal')">Close</button></div>
+</div></div>
+
+<div class="modal" id="profModal"><div class="sheet">
+  <div style="text-align:center">
+    <img id="prAvatar" class="avatar" style="width:84px;height:84px" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
+    <h2 id="prName" style="margin-top:8px">—</h2>
+    <div style="margin-top:6px"><span class="vbadge wait" id="prBadge">Photo submitted</span></div>
+  </div>
+  <div style="margin-top:14px" id="prRows"></div>
+  <button class="btn red" style="margin-top:14px" onclick="logout()">Log out</button>
+  <button class="btn" style="margin-top:10px" onclick="closeModal('profModal')">Close</button>
+</div></div>
+
+<!-- ======================= CHAT ======================= -->
+<div id="chatOverlay">
+  <div class="chatTop"><button onclick="closeChat()" aria-label="Back">←</button><div><b>Support</b><div class="muted" style="font-size:11px">Send your receipt here</div></div></div>
+  <div id="chatBody"></div>
+  <div class="chatBar">
+    <button class="circ" onclick="$('chatFile').click()" aria-label="Send photo">📷</button>
+    <input id="chatFile" type="file" accept="image/*" hidden onchange="sendChatImage(this)">
+    <input id="chatText" type="text" maxlength="500" placeholder="Message">
+    <button class="circ go" onclick="sendChatText()" aria-label="Send">➤</button>
+  </div>
+</div>
+
+<script>
+/* ===================== SETTINGS ===================== */
+const firebaseConfig={
+  apiKey:"AIzaSyCNZAyQHOL3-2JaLRUw3MDnWw015m8UflU",
+  authDomain:"omega-coin-272b9.firebaseapp.com",
+  projectId:"omega-coin-272b9",
+  storageBucket:"omega-coin-272b9.firebasestorage.app",
+  messagingSenderId:"850636304935",
+  appId:"1:850636304935:web:2d939b98dd8c9a63bd5402"
+};
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth(), db=firebase.firestore();
+const CLOUD={name:"kh5apnri",preset:"omega_receipts"};   /* photos and receipts */
+const BRAND="Omnix Coin";                                /* change the name here */
+
+const $=id=>document.getElementById(id);
+const fmt=n=>"₦"+Number(n||0).toLocaleString("en-US",{maximumFractionDigits:2});
+const esc=v=>String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const ms=ts=>ts&&ts.toMillis?ts.toMillis():(ts instanceof Date?ts.getTime():0);
+const now=()=>Date.now();
+const ts=()=>firebase.firestore.FieldValue.serverTimestamp();
+
+document.title=BRAND;
+document.querySelectorAll(".brandName,.brandText").forEach(e=>{e.textContent=BRAND});
+
+const STATES=["Abia","Adamawa","Akwa Ibom","Anambra","Bauchi","Bayelsa","Benue","Borno","Cross River","Delta","Ebonyi","Edo","Ekiti","Enugu","FCT Abuja","Gombe","Imo","Jigawa","Kaduna","Kano","Katsina","Kebbi","Kogi","Kwara","Lagos","Nasarawa","Niger","Ogun","Ondo","Osun","Oyo","Plateau","Rivers","Sokoto","Taraba","Yobe","Zamfara"];
+$("suState").innerHTML='<option value="">Select your state</option>'+STATES.map(s=>"<option>"+s+"</option>").join("");
+
+/* package ladder: 28 tiers */
+const TIERS=[];
+(function(){let n=0;const add=(p,b)=>{n++;TIERS.push({id:"t"+n,n:n,p:p,b:b})};
+  for(let p=100000;p<=900000;p+=100000)add(p,1);
+  for(let p=1000000;p<=9000000;p+=1000000)add(p,2);
+  for(let p=10000000;p<=100000000;p+=10000000)add(p,3);})();
+const BRACKETS={1:"BRACKET 1 · ₦100,000 – ₦900,000",2:"BRACKET 2 · ₦1,000,000 – ₦9,000,000",3:"BRACKET 3 · ₦10,000,000 – ₦100,000,000"};
+const tierOf=id=>TIERS.find(t=>t.id===id);
+
+/* ===================== STATE ===================== */
+let currentUser=null, me={}, pkgs={}, ghist=[], holdings=[], purchases=[], withdrawals=[];
+let gRange=86400000, unsubs=[], pendingProfile=null, photoFile=null;
+
+/* ===================== HELPERS ===================== */
+function showLoading(t){$("loadingText").textContent=t||"Loading…";$("loading").style.display="flex"}
+function hideLoading(){$("loading").style.display="none"}
+function closeModal(id){$(id).style.display="none"}
+function openModal(id){$(id).style.display="block"}
+function setAuthMsg(t,ok){const e=$("authMsg");e.textContent=t||"";e.className="msg "+(ok?"ok":"err")}
+function normalizePhone(p){let v=String(p||"").trim().replace(/[^\d+]/g,"");if(v.startsWith("00"))v="+"+v.substring(2);return v}
+const phoneToEmail=p=>normalizePhone(p).replace(/\D/g,"")+"@t-wave.app";   /* same login format as before */
+const makeUserId=()=>"OMX"+Math.floor(100000000+Math.random()*900000000);
+function friendlyError(e){
+  const m={"auth/email-already-in-use":"This phone number already has an account.","auth/invalid-credential":"Incorrect phone number or password.",
+    "auth/wrong-password":"Incorrect password.","auth/user-not-found":"Account not found.","auth/weak-password":"Password must be at least 6 characters.",
+    "auth/invalid-email":"Invalid phone number.","auth/network-request-failed":"Network connection failed.","permission-denied":"Permission denied."};
+  return (e&&m[e.code])||(e&&e.message)||"Something went wrong."}
+function pkgIndex(id){const p=pkgs[id];return p&&Number(p.index)>0?Number(p.index):100}
+function holdingValue(h){return Number(h.units||0)*pkgIndex(h.pkgId)}
+function curGlobal(){return ghist.length?ghist[ghist.length-1].index:100}
+function ago(t){const s=Math.max(0,Math.floor((now()-t)/1000));if(s<60)return"just now";if(s<3600)return Math.floor(s/60)+"m ago";if(s<86400)return Math.floor(s/3600)+"h ago";return Math.floor(s/86400)+"d ago"}
+
+async function uploadImage(file){
+  const fd=new FormData();fd.append("file",file);fd.append("upload_preset",CLOUD.preset);
+  const r=await fetch("https://api.cloudinary.com/v1_1/"+CLOUD.name+"/image/upload",{method:"POST",body:fd});
+  if(!r.ok)throw new Error("Photo upload failed. Please try again.");
+  return (await r.json()).secure_url}
+
+/* ===================== CHART ===================== */
+function drawChart(el,pts,o){
+  o=o||{};
+  if(!pts||pts.length<2){el.innerHTML='<div class="empty">No data yet</div>';return null}
+  const W=el.clientWidth||340,H=o.h||220,pl=6,pr=6,pt=12,pb=o.bars?42:18;
+  const t0=pts[0].t,t1=pts[pts.length-1].t,span=Math.max(1,t1-t0);
+  const vals=pts.map(p=>p.v);let mn=Math.min(...vals),mx=Math.max(...vals);
+  if(mx===mn){const d=Math.abs(mx)*.02||1;mn-=d;mx+=d}else{const pd=(mx-mn)*.18;mn-=pd;mx+=pd}
+  const X=t=>pl+(t-t0)/span*(W-pl-pr),Y=v=>pt+(1-(v-mn)/(mx-mn))*(H-pt-pb);
+  const first=vals[0],last=vals[vals.length-1],col=last>=first?"#0ECB81":"#F6465D";
+  let line="";pts.forEach((p,i)=>{line+=(i?"L":"M")+X(p.t).toFixed(1)+" "+Y(p.v).toFixed(1)});
+  const area=line+"L"+X(t1).toFixed(1)+" "+(H-pb)+"L"+X(t0).toFixed(1)+" "+(H-pb)+"Z";
+  let grid="";for(let k=0;k<4;k++){const v=mx-(mx-mn)*k/3,y=Y(v);
+    grid+='<line x1="0" x2="'+W+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="#2B3139" stroke-width="1"/>'+
+          '<text x="'+(pl+2)+'" y="'+(y-3).toFixed(1)+'" fill="#848E9C" font-size="10">'+(o.fmtAxis?o.fmtAxis(v):v.toFixed(2))+'</text>'}
+  let bars="";
+  if(o.bars){const mp=Math.max(0.0001,...pts.map(p=>Math.abs(p.pct||0)));
+    pts.forEach(p=>{if(!p.pct)return;const h=Math.max(3,Math.abs(p.pct)/mp*30);
+      bars+='<rect x="'+(X(p.t)-3).toFixed(1)+'" y="'+(H-pb+4+(30-h)).toFixed(1)+'" width="6" height="'+h.toFixed(1)+'" rx="1.5" fill="'+(p.pct>=0?"#0ECB81":"#F6465D")+'" opacity=".55"/>'})}
+  const gid="g"+Math.random().toString(36).slice(2,8);
+  el.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" height="'+H+'"><defs><linearGradient id="'+gid+'" x1="0" y1="0" x2="0" y2="1">'+
+    '<stop offset="0" stop-color="'+col+'" stop-opacity=".28"/><stop offset="1" stop-color="'+col+'" stop-opacity="0"/></linearGradient></defs>'+
+    grid+bars+'<path d="'+area+'" fill="url(#'+gid+')"/><path d="'+line+'" fill="none" stroke="'+col+'" stroke-width="2" stroke-linejoin="round"/>'+
+    '<g class="xh" style="display:none"><line class="xv" y1="'+pt+'" y2="'+(H-pb)+'" stroke="#848E9C" stroke-dasharray="3 3"/><circle class="xc" r="4.5" fill="'+col+'" stroke="#161A1E" stroke-width="2"/></g>'+
+    '<circle cx="'+X(t1).toFixed(1)+'" cy="'+Y(last).toFixed(1)+'" r="4" fill="'+col+'" stroke="#161A1E" stroke-width="2"/></svg>';
+  const svg=el.firstChild,xh=svg.querySelector(".xh"),xv=svg.querySelector(".xv"),xc=svg.querySelector(".xc");
+  const move=e=>{const rect=svg.getBoundingClientRect(),px=(e.clientX-rect.left)*(W/rect.width);
+    let best=0,bd=1e18;pts.forEach((p,i)=>{const d=Math.abs(X(p.t)-px);if(d<bd){bd=d;best=i}});
+    const p=pts[best];xh.style.display="";xv.setAttribute("x1",X(p.t));xv.setAttribute("x2",X(p.t));xc.setAttribute("cx",X(p.t));xc.setAttribute("cy",Y(p.v));
+    if(o.onHover)o.onHover(p,pts[0])};
+  const leave=()=>{xh.style.display="none";if(o.onLeave)o.onLeave()};
+  svg.addEventListener("pointermove",move);svg.addEventListener("pointerdown",move);svg.addEventListener("pointerleave",leave);svg.addEventListener("pointerup",leave);
+  return {first,last,min:Math.min(...vals),max:Math.max(...vals)}}
+
+function clipSeries(base,range,cur){
+  const n=now();
+  if(!base.length){const from=range?n-range:n-3600000;return[{t:from,v:cur},{t:n,v:cur}]}
+  let pts;
+  if(range){const from=n-range;pts=base.filter(p=>p.t>=from);const before=base.filter(p=>p.t<from).pop();
+    if(before)pts.unshift({t:from,v:before.v});else if(base[0].t>from)pts.unshift({t:from,v:base[0].v})}
+  else pts=base.slice();
+  pts.push({t:n,v:cur});return pts}
+
+/* ---------- global chart ---------- */
+function globalSeries(){
+  const base=[];
+  if(ghist.length){base.push({t:ghist[0].t-1,v:ghist[0].prev});ghist.forEach(h=>base.push({t:h.t,v:h.index,pct:h.pct}))}
+  return clipSeries(base,gRange,curGlobal())}
+function setPct(el,pct){el.textContent=(pct>0?"▲ +":pct<0?"▼ ":"")+pct.toFixed(2)+"%";el.className="pill "+(pct>0?"up":pct<0?"down":"flat")}
+function renderGlobal(){
+  const pts=globalSeries();
+  const info=drawChart($("gChart"),pts,{bars:true,h:230,
+    onHover:(p,f)=>{$("gVal").textContent=p.v.toFixed(2);setPct($("gPct"),(p.v-f.v)/f.v*100);$("gWhen").textContent=new Date(p.t).toLocaleString([],{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"})},
+    onLeave:()=>headerFor(pts)});
+  headerFor(pts);
+  if(info){$("gStats").innerHTML='<div><div class="label">High</div><b>'+info.max.toFixed(2)+'</b></div><div><div class="label">Low</div><b>'+info.min.toFixed(2)+'</b></div><div><div class="label">Start</div><b>'+info.first.toFixed(2)+'</b></div>'}
+  const lu=ghist[ghist.length-1];
+  $("gUpdate").innerHTML=lu?('Last update: <b class="'+(lu.pct>=0?"up":"down")+'">'+(lu.pct>=0?"+":"")+lu.pct.toFixed(2)+'%</b> · '+ago(lu.t)+(lu.note?' — '+esc(lu.note):'')):'No returns posted yet. The chart moves when the business posts its returns.'}
+function headerFor(pts){
+  const f=pts[0].v,l=pts[pts.length-1].v;$("gVal").textContent=l.toFixed(2);setPct($("gPct"),f?(l-f)/f*100:0);$("gWhen").textContent=""}
+$("gTf").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;gRange=Number(b.dataset.r);
+  document.querySelectorAll("#gTf button").forEach(x=>x.classList.toggle("on",x===b));renderGlobal()});
+
+/* ===================== AUTH ===================== */
+function showAuthTab(t){
+  $("segLogin").classList.toggle("on",t==="login");$("segSignup").classList.toggle("on",t==="signup");
+  $("loginCard").classList.toggle("hide",t!=="login");$("signupCard").classList.toggle("hide",t!=="signup");setAuthMsg("")}
+function onPhotoPicked(inp){
+  const f=inp.files&&inp.files[0];if(!f)return;
+  if(f.size>10*1024*1024){setAuthMsg("Photo is too large (max 10 MB).");return}
+  photoFile=f;const r=new FileReader();
+  r.onload=e=>{$("suPhotoPrev").src=e.target.result;$("suPhotoPrev").classList.add("ok");$("suPhotoNote").textContent="Photo ready ✓"};
+  r.readAsDataURL(f)}
+function ageOf(dob){const d=new Date(dob),n=new Date();let a=n.getFullYear()-d.getFullYear();const m=n.getMonth()-d.getMonth();if(m<0||(m===0&&n.getDate()<d.getDate()))a--;return a}
+
+async function signUp(){
+  const phone=normalizePhone($("suPhone").value),pass=$("suPass").value,state=$("suState").value,dob=$("suDob").value;
+  const g=document.querySelector('input[name="suGender"]:checked'),prof=$("suProf").value;
+  if(!phone||phone.replace(/\D/g,"").length<10)return setAuthMsg("Enter a valid phone number.");
+  if(pass.length<6)return setAuthMsg("Password must be at least 6 characters.");
+  if(!state)return setAuthMsg("Select your state of origin.");
+  if(!dob||isNaN(new Date(dob)))return setAuthMsg("Enter your date of birth.");
+  if(ageOf(dob)<18)return setAuthMsg("You must be 18 or older.");
+  if(!g)return setAuthMsg("Select Male or Female.");
+  if(!prof)return setAuthMsg("Select your professionalism.");
+  if(!photoFile)return setAuthMsg("Take your photo to continue.");
+  if(!$("suTerms").checked)return setAuthMsg("Please accept the terms.");
+  try{
+    showLoading("Submitting your photo…");
+    const photoUrl=await uploadImage(photoFile);
+    pendingProfile={phone:phone,state:state,dob:dob,gender:g.value,profession:prof,photoUrl:photoUrl};
+    showLoading("Creating your account…");
+    await auth.createUserWithEmailAndPassword(phoneToEmail(phone),pass);
+  }catch(e){hideLoading();pendingProfile=null;setAuthMsg(friendlyError(e))}}
+
+async function signIn(){
+  const phone=normalizePhone($("liPhone").value),pass=$("liPass").value;
+  if(!phone||!pass)return setAuthMsg("Enter your phone number and password.");
+  try{showLoading("Logging in…");await auth.signInWithEmailAndPassword(phoneToEmail(phone),pass)}
+  catch(e){hideLoading();setAuthMsg(friendlyError(e))}}
+async function logout(){closeModal("profModal");try{await auth.signOut()}catch(e){alert(friendlyError(e))}}
+$("liPass").addEventListener("keydown",e=>{if(e.key==="Enter")signIn()});
+
+async function ensureUserDoc(user){
+  const ref=db.collection("users").doc(user.uid);
+  const s=await ref.get();if(s.exists)return;
+  const p=pendingProfile||{};
+  await ref.set({uid:makeUserId(),email:user.email||"",phone:p.phone||("+"+String(user.email||"").split("@")[0]),
+    state:p.state||"",dob:p.dob||"",gender:p.gender||"",profession:p.profession||"",photoUrl:p.photoUrl||"",
+    photoVerified:false,createdAt:ts()});
+  pendingProfile=null}
+
+/* ===================== LISTENERS ===================== */
+function stopListeners(){unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[]}
+function sortBy(arr,key,dir){return arr.sort((a,b)=>dir*((a[key]||0)-(b[key]||0)))}
+function startListeners(uid){
+  stopListeners();
+  unsubs.push(db.collection("users").doc(uid).onSnapshot(s=>{me=s.exists?s.data():{};renderMe()},e=>console.error(e)));
+  unsubs.push(db.collection("packages").onSnapshot(s=>{pkgs={};s.forEach(d=>{pkgs[d.id]=d.data()});renderAll()},e=>console.error(e)));
+  unsubs.push(db.collection("globalHistory").orderBy("createdAt","desc").limit(500).onSnapshot(s=>{
+    ghist=s.docs.map(d=>{const x=d.data();return{t:ms(x.createdAt)||now(),index:Number(x.index),prev:Number(x.prev),pct:Number(x.pct)||0,note:x.note||""}});
+    sortBy(ghist,"t",1);renderGlobal()},e=>console.error(e)));
+  unsubs.push(db.collection("holdings").where("uid","==",uid).onSnapshot(s=>{
+    holdings=s.docs.map(d=>Object.assign({id:d.id},d.data()));renderAll()},e=>console.error(e)));
+  unsubs.push(db.collection("purchases").where("uid","==",uid).onSnapshot(s=>{
+    purchases=s.docs.map(d=>Object.assign({id:d.id},d.data()));renderAll()},e=>console.error(e)));
+  unsubs.push(db.collection("withdrawals").where("uid","==",uid).onSnapshot(s=>{
+    withdrawals=s.docs.map(d=>Object.assign({id:d.id},d.data()));renderAll()},e=>console.error(e)));
+  unsubs.push(db.collection("chats").doc(uid).onSnapshot(s=>{
+    const n=s.exists?Number(s.data().unreadUser||0):0,b=$("chatBd");b.textContent=n;b.classList.toggle("on",n>0&&!chatOpen)},e=>console.error(e)))}
+
+auth.onAuthStateChanged(async user=>{
+  if(user){
+    try{
+      currentUser=user;showLoading("Loading your account…");
+      await ensureUserDoc(user);startListeners(user.uid);
+      $("authPage").style.display="none";$("appPage").style.display="block";$("chatFab").classList.remove("hide");
+      renderGlobal();hideLoading();
+    }catch(e){console.error(e);hideLoading();setAuthMsg(friendlyError(e))}
+  }else{
+    currentUser=null;me={};holdings=[];purchases=[];withdrawals=[];stopListeners();
+    $("appPage").style.display="none";$("chatFab").classList.add("hide");$("authPage").style.display="flex";
+    closeChat();hideLoading()}});
+
+/* ===================== RENDER ===================== */
+const BLANK="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+function badge(el){
+  const ok=me.photoVerified===true;el.textContent=ok?"✓ Verified":(me.photoUrl?"Photo submitted":"No photo");
+  el.className="vbadge "+(ok?"ok":"wait")}
+function renderMe(){
+  $("topId").textContent=me.uid||"—";$("topAvatar").src=me.photoUrl||BLANK;badge($("topBadge"))}
+function renderAll(){renderHoldings();renderLadder();renderGlobal()}
+
+function renderHoldings(){
+  const el=$("myPackages");if(!el)return;
+  const active=holdings.filter(h=>h.status==="active");
+  const pendP=purchases.filter(p=>p.status==="pending");
+  const pendW={};withdrawals.filter(w=>w.status==="pending").forEach(w=>{pendW[w.holdingId]=true});
+  let html="";
+  active.forEach(h=>{
+    const v=holdingValue(h),pl=v-h.principal,pct=h.principal?pl/h.principal*100:0,t=tierOf(h.pkgId);
+    html+='<div class="hold"><div><b>Tier '+(t?t.n:"")+' · '+fmt(h.principal)+'</b>'+
+      '<div class="sm">Bought '+new Date(ms(h.createdAt)||now()).toLocaleDateString()+'</div>'+
+      '<button class="chartBtn" onclick="openPkgChart(\''+h.id+'\')">View chart</button>'+(pendW[h.id]?' <span class="tagWait">Withdrawal pending</span>':'')+'</div>'+
+      '<div class="val"><b>'+fmt(v)+'</b><span class="'+(pl>=0?"up":"down")+'" style="font-size:12px">'+(pl>=0?"+":"")+fmt(pl)+' ('+(pl>=0?"+":"")+pct.toFixed(2)+'%)</span></div></div>'});
+  pendP.forEach(p=>{html+='<div class="hold"><div><b>Tier '+p.tier+' · '+fmt(p.principal)+'</b><div class="sm">Waiting for payment confirmation</div>'+
+    '<button class="chartBtn" onclick="openChat()">Send receipt</button></div><div class="val"><span class="tagWait">Pending</span></div></div>'});
+  const total=active.reduce((s,h)=>s+holdingValue(h),0);
+  if(!html)html='<div class="muted" style="font-size:13px">You do not own a package yet. Pick one below to start. Balance: ₦0.00</div>';
+  else html='<div class="label">TOTAL VALUE</div><div class="heroVal" style="font-size:24px;margin-bottom:6px">'+fmt(total)+'</div>'+html;
+  el.innerHTML=html}
+
+function renderLadder(){
+  const el=$("ladder");if(!el)return;
+  const ownedIds={};holdings.filter(h=>h.status==="active").forEach(h=>{ownedIds[h.pkgId]=true});
+  let html="",lastB=0;
+  TIERS.forEach(t=>{
+    if(t.b!==lastB){html+='<div class="bracketHead">'+BRACKETS[t.b]+'</div>';lastB=t.b}
+    html+='<div class="tier"><div><div class="tn">Tier '+t.n+'</div><div class="tp">'+fmt(t.p)+'</div>'+(ownedIds[t.id]?'<div class="own">● You own this package</div>':'')+'</div>'+
+      '<button class="buyBtn" style="--i:'+t.n+'" onclick="openBuy(\''+t.id+'\')">Buy</button></div>'});
+  if(el.dataset.sig!==html){el.innerHTML=html;el.dataset.sig=html}}
+function scrollToLadder(){$("ladderTop").scrollIntoView({behavior:"smooth",block:"start"})}
+
+function openProfile(){
+  $("prAvatar").src=me.photoUrl||BLANK;$("prName").textContent=me.uid||"—";badge($("prBadge"));
+  const rows=[["Phone",me.phone],["State of origin",me.state],["Date of birth",me.dob],["Gender",me.gender],["Professionalism",me.profession]];
+  $("prRows").innerHTML=rows.map(r=>'<div class="payRow"><div class="label">'+r[0]+'</div><div class="v" style="font-size:15px">'+esc(r[1]||"—")+'</div></div>').join("");
+  openModal("profModal")}
+
+/* ===================== BUY FLOW ===================== */
+let buyTier=null,deadline=0,tapCount=0,cdTimer=null,submitting=false;
+function tickCd(){
+  const left=Math.max(0,deadline-now()),m=Math.floor(left/60000),s=Math.floor(left%60000/1000);
+  $("buyCd").textContent=left?String(m).padStart(2,"0")+":"+String(s).padStart(2,"0"):"00:00";
+  $("buyTimer").classList.toggle("exp",!left);if(!left)clearInterval(cdTimer)}
+async function openBuy(id){
+  buyTier=tierOf(id);tapCount=0;submitting=false;deadline=now()+600000;
+  $("buyTitle").textContent="Tier "+buyTier.n+" · "+fmt(buyTier.p);
+  $("buySub").textContent="Send the exact amount below within 10 minutes, then tap I Have Paid.";
+  $("sendAmt").textContent=fmt(buyTier.p);$("buyWarn").style.display="none";$("paidBtn").disabled=false;
+  ["payName","payBank","payNum"].forEach(k=>{$(k).textContent="Loading…"});
+  openModal("buyModal");clearInterval(cdTimer);tickCd();cdTimer=setInterval(tickCd,1000);
+  try{const s=await db.collection("settings").doc("payment").get(),d=s.exists?s.data():{};
+    $("payName").textContent=d.accountName||"Not set yet";$("payBank").textContent=d.bankName||"Not set yet";$("payNum").textContent=d.accountNumber||"Not set yet"}
+  catch(e){["payName","payBank","payNum"].forEach(k=>{$(k).textContent="Could not load"})}}
+function closeBuy(){clearInterval(cdTimer);closeModal("buyModal")}
+function buyWarn(t){const w=$("buyWarn");w.textContent=t;w.style.display="block"}
+async function paidTap(){
+  if(!buyTier||submitting)return;
+  if(now()>=deadline)return buyWarn("Time is up. Close this and tap Buy again to get a new 10 minutes.");
+  tapCount++;
+  if(tapCount===1)return buyWarn("Payment not received yet. Send exactly "+fmt(buyTier.p)+" to the account above, then tap I Have Paid again and send your receipt.");
+  submitting=true;$("paidBtn").disabled=true;
+  try{
+    const ref=await db.collection("purchases").add({uid:currentUser.uid,userId:me.uid||"",phone:me.phone||"",pkgId:buyTier.id,tier:buyTier.n,
+      principal:buyTier.p,status:"pending",createdAt:ts()});
+    await postChat("user","💳 Payment made for Tier "+buyTier.n+" ("+fmt(buyTier.p)+"). Request "+ref.id.slice(0,6).toUpperCase()+".",null,true);
+    await postChat("admin","📷 Tap the camera icon below and send a photo of your payment receipt. We confirm your package once we check it.",null,false);
+    closeBuy();openChat();
+  }catch(e){submitting=false;$("paidBtn").disabled=false;buyWarn(friendlyError(e))}}
+
+/* ===================== PACKAGE CHART (holders only) ===================== */
+let pkgUnsub=null;
+function openPkgChart(holdingId){
+  const h=holdings.find(x=>x.id===holdingId);if(!h)return;
+  const t=tierOf(h.pkgId);
+  $("pkgTitle").textContent="Tier "+(t?t.n:"")+" · "+fmt(h.principal);
+  $("pkgSub").textContent="Your position in this package";
+  openModal("pkgModal");
+  if(pkgUnsub)pkgUnsub();
+  pkgUnsub=db.collection("packageHistory").where("pkgId","==",h.pkgId).onSnapshot(s=>{
+    const hist=s.docs.map(d=>{const x=d.data();return{t:ms(x.createdAt)||now(),index:Number(x.index),pct:Number(x.pct)||0}}).sort((a,b)=>a.t-b.t);
+    const t0=ms(h.createdAt)||now(),pts=[{t:t0,v:h.principal}];
+    hist.filter(x=>x.t>t0).forEach(x=>pts.push({t:x.t,v:h.units*x.index,pct:x.pct}));
+    pts.push({t:now()+1,v:holdingValue(h)});
+    const hdr=(v,f)=>{$("pVal").textContent=fmt(v);setPct($("pPct"),f?(v-f)/f*100:0)};
+    const info=drawChart($("pChart"),pts,{bars:true,h:220,fmtAxis:v=>"₦"+Math.round(v).toLocaleString(),
+      onHover:(p,f)=>{hdr(p.v,f.v);$("pWhen").textContent=new Date(p.t).toLocaleString([],{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"})},
+      onLeave:()=>{hdr(pts[pts.length-1].v,pts[0].v);$("pWhen").textContent=""}});
+    hdr(pts[pts.length-1].v,pts[0].v);$("pWhen").textContent="";
+    if(info)$("pStats").innerHTML='<div><div class="label">Invested</div><b>'+fmt(h.principal)+'</b></div><div><div class="label">High</div><b>'+fmt(info.max)+'</b></div><div><div class="label">Low</div><b>'+fmt(info.min)+'</b></div>'},
+    e=>console.error(e))}
+const _closeModal=closeModal;
+closeModal=function(id){if(id==="pkgModal"&&pkgUnsub){pkgUnsub();pkgUnsub=null}_closeModal(id)};
+
+/* ===================== WITHDRAW ===================== */
+let wdHolding=null;
+function openWithdraw(){
+  const active=holdings.filter(h=>h.status==="active");
+  if(!active.length){openModal("zeroModal");return}
+  wdHolding=null;$("wdForm").classList.add("hide");$("wdMsg").textContent="";
+  const pendW={};withdrawals.filter(w=>w.status==="pending").forEach(w=>{pendW[w.holdingId]=true});
+  $("wdList").innerHTML=active.map(h=>{const t=tierOf(h.pkgId),v=holdingValue(h);
+    return'<div class="hold"><div><b>Tier '+(t?t.n:"")+' · '+fmt(h.principal)+'</b><div class="sm">Current value</div></div>'+
+      '<div class="val"><b>'+fmt(v)+'</b>'+(pendW[h.id]?'<span class="tagWait">Pending</span>':'<button class="chartBtn" onclick="pickWithdraw(\''+h.id+'\')">Withdraw</button>')+'</div></div>'}).join("");
+  openModal("wdModal")}
+function pickWithdraw(id){wdHolding=id;$("wdForm").classList.remove("hide");$("wdMsg").textContent="";$("wdBank").focus()}
+async function submitWithdraw(){
+  const h=holdings.find(x=>x.id===wdHolding),msg=$("wdMsg");if(!h)return;
+  const bank=$("wdBank").value.trim(),num=$("wdNum").value.trim(),name=$("wdName").value.trim();
+  msg.className="msg err";
+  if(!bank||!name||num.replace(/\D/g,"").length<10){msg.textContent="Enter your bank, a 10-digit account number and the account name.";return}
+  $("wdSubmit").disabled=true;
+  try{
+    const v=holdingValue(h);
+    await db.collection("withdrawals").add({uid:currentUser.uid,userId:me.uid||"",phone:me.phone||"",holdingId:h.id,pkgId:h.pkgId,tier:(tierOf(h.pkgId)||{}).n||0,
+      principal:h.principal,valueAtRequest:v,bank:bank,accountNumber:num,accountName:name,status:"pending",createdAt:ts()});
+    await postChat("user","💰 Withdrawal request for Tier "+((tierOf(h.pkgId)||{}).n||"")+" — "+fmt(v)+".",null,true);
+    msg.className="msg ok";msg.textContent="Request sent. We will pay "+fmt(v)+" to the account you gave.";
+    $("wdForm").classList.add("hide");
+    $("wdList").innerHTML="";
+  }catch(e){msg.textContent=friendlyError(e)}
+  $("wdSubmit").disabled=false}
+
+/* ===================== CHAT ===================== */
+let chatOpen=false,chatUnsub=null;
+const chatRef=()=>db.collection("chats").doc(currentUser.uid);
+async function postChat(sender,text,imageUrl,notifyAdmin){
+  const data={sender:sender,text:text||"",imageUrl:imageUrl||null,createdAt:ts()};
+  await chatRef().collection("messages").add(data);
+  const meta={userId:me.uid||"",phone:me.phone||"",lastText:imageUrl?"📷 Photo":text,updatedAt:ts()};
+  if(notifyAdmin)meta.unreadAdmin=firebase.firestore.FieldValue.increment(1);
+  await chatRef().set(meta,{merge:true})}
+function renderChat(docs){
+  const b=$("chatBody");
+  b.innerHTML=docs.length?docs.map(d=>{const m=d.data(),mine=m.sender==="user";
+    return'<div class="bub '+(mine?"me":"")+'">'+(m.imageUrl?'<img src="'+esc(m.imageUrl)+'" alt="" onclick="window.open(this.src)">':"")+
+      (m.text?esc(m.text).replace(/\n/g,"<br>"):"")+'<small>'+(m.createdAt&&m.createdAt.toDate?m.createdAt.toDate().toLocaleString([],{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}):"")+'</small></div>'}).join(""):
+    '<div class="empty">Send a message or your payment receipt. We reply here.</div>';
+  b.scrollTop=b.scrollHeight}
+function openChat(){
+  if(!currentUser)return;
+  ["buyModal","wdModal","pkgModal","profModal","zeroModal"].forEach(id=>{if($(id).style.display==="block")closeModal(id)});
+  chatOpen=true;$("chatOverlay").classList.add("open");$("chatBd").classList.remove("on");
+  chatRef().set({unreadUser:0},{merge:true}).catch(()=>{});
+  if(chatUnsub)chatUnsub();
+  chatUnsub=chatRef().collection("messages").orderBy("createdAt","asc").limit(200).onSnapshot(s=>renderChat(s.docs),e=>console.error(e))}
+function closeChat(){chatOpen=false;$("chatOverlay").classList.remove("open");if(chatUnsub){chatUnsub();chatUnsub=null}}
+async function sendChatText(){
+  const i=$("chatText"),t=i.value.trim();if(!t)return;i.value="";
+  try{await postChat("user",t,null,true)}catch(e){i.value=t;alert(friendlyError(e))}}
+$("chatText").addEventListener("keydown",e=>{if(e.key==="Enter")sendChatText()});
+async function sendChatImage(inp){
+  const f=inp.files&&inp.files[0];inp.value="";if(!f)return;
+  if(f.size>10*1024*1024)return alert("Photo is too large (max 10 MB).");
+  try{const url=await uploadImage(f);await postChat("user","",url,true)}catch(e){alert(friendlyError(e))}}
+
+["buyModal","pkgModal","wdModal","zeroModal","profModal"].forEach(id=>$(id).addEventListener("click",e=>{
+  if(e.target===$(id)){if(id==="buyModal")closeBuy();else closeModal(id)}}));
+window.addEventListener("resize",()=>{if(currentUser)renderGlobal()});
+setInterval(()=>{if(currentUser){renderHoldings();}},30000);
+</script>
+</body>
+</html>
