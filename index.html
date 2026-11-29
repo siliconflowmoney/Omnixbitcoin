@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Omnix Coin</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#161A1E;--panel:#1E2329;--panel2:#2B3139;--line:#2B3139;--text:#EAECEF;--muted:#848E9C;
+  --green:#0ECB81;--red:#F6465D;--gold:#F0B90B;
+}
+body{min-height:100vh;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums;line-height:1.4}
+button,input,select,textarea{font-family:inherit;font-size:14px}
+button{cursor:pointer}
+.hide{display:none!important}
+.muted{color:var(--muted)}.up{color:var(--green)}.down{color:var(--red)}
+
+/* ---------- buttons / fields ---------- */
+.btn{width:100%;min-height:46px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-weight:700}
+.btn.green{background:var(--green);border-color:var(--green);color:#0b1f17}
+.btn.red{background:transparent;border-color:var(--red);color:var(--red)}
+.btn.gold{background:var(--gold);border-color:var(--gold);color:#1a1400}
+.btn:disabled{opacity:.5}
+.btn:active{transform:scale(.98)}
+.field{margin-bottom:12px}
+.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
+.field input,.field select{width:100%;height:46px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);padding:0 12px;outline:none}
+.field input:focus,.field select:focus{border-color:var(--gold)}
+.msg{font-size:12.5px;min-height:18px;margin-top:10px;text-align:center}
+.msg.err{color:var(--red)}.msg.ok{color:var(--green)}
+
+/* ---------- auth ---------- */
+#authPage{min-height:100vh;display:flex;justify-content:center;padding:28px 16px 40px}
+.authBox{width:100%;max-width:430px}
+.logoCoin{width:84px;height:84px;margin:6px auto 10px;filter:drop-shadow(0 0 14px rgba(240,185,11,.45))}
+.authBox h1{text-align:center;font-size:26px;font-weight:800}
+.authBox .sub{text-align:center;color:var(--muted);font-size:13px;margin:4px 0 18px}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px;margin-bottom:16px}
+.seg button{height:38px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-weight:700}
+.seg button.on{background:var(--panel2);color:var(--text)}
+.authCard{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+.radioRow{display:flex;gap:10px}
+.radioRow label{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;height:46px;border:1px solid var(--line);
+  border-radius:10px;background:var(--bg);color:var(--text);font-size:14px;margin:0;cursor:pointer}
+.radioRow input{width:auto;height:auto}
+.photoRow{display:flex;align-items:center;gap:14px}
+.photoPrev{width:72px;height:72px;border-radius:50%;background:var(--bg);border:2px dashed var(--line);object-fit:cover;flex:none}
+.photoPrev.ok{border:2px solid var(--green)}
+.terms{display:flex;gap:9px;font-size:12px;color:var(--muted);margin:6px 0 14px}
+.terms input{margin-top:2px}
+
+/* ---------- app shell ---------- */
+#appPage{display:none;max-width:520px;margin:0 auto;padding:0 12px 90px}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 2px;position:sticky;top:0;background:var(--bg);z-index:30}
+.brandRow{display:flex;align-items:center;gap:10px;min-width:0}
+.avatar{width:38px;height:38px;border-radius:50%;background:var(--panel2);object-fit:cover;border:2px solid var(--line);flex:none}
+.brandName{font-weight:800;font-size:17px}
+.tinyId{font-size:11px;color:var(--muted)}
+.vbadge{font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:999px;white-space:nowrap}
+.vbadge.ok{background:rgba(14,203,129,.14);color:var(--green);border:1px solid rgba(14,203,129,.4)}
+.vbadge.wait{background:rgba(240,185,11,.12);color:var(--gold);border:1px solid rgba(240,185,11,.4)}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.label{font-size:11.5px;color:var(--muted);margin-bottom:3px}
+.sectionTitle{font-size:15px;font-weight:800;margin:18px 2px 8px}
+
+/* ---------- chart ---------- */
+.heroVal{font-size:32px;font-weight:800;letter-spacing:-.5px;line-height:1.1}
+.heroRow{display:flex;align-items:baseline;gap:10px;margin-top:3px;font-size:13px;flex-wrap:wrap}
+.pill{font-weight:700;padding:2px 8px;border-radius:6px;font-size:12px}
+.pill.up{background:rgba(14,203,129,.14)}.pill.down{background:rgba(246,70,93,.14)}.pill.flat{background:var(--panel2);color:var(--muted)}
+.tf{display:flex;gap:4px;margin:10px 0 4px}
+.tf button{flex:1;height:30px;border:0;border-radius:6px;background:transparent;color:var(--muted);font-weight:700;font-size:12px}
+.tf button.on{background:var(--panel2);color:var(--gold)}
+.chartBox{min-height:230px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.chartBox svg{display:block;width:100%}
+.empty{padding:60px 10px;text-align:center;color:var(--muted);font-size:13px}
+.statsRow{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px;padding-top:10px;border-top:1px solid var(--line)}
+.statsRow b{display:block;font-size:13px}
+.lastUpdate{margin-top:10px;font-size:12px;color:var(--muted);line-height:1.5}
+
+/* ---------- actions ---------- */
+.actionsRow{display:grid;grid-template-columns:1.3fr 1fr;gap:10px;margin-bottom:12px}
+.actionsRow .btn{min-height:52px;font-size:15px}
+
+/* ---------- holdings ---------- */
+.hold{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.hold:last-child{border-bottom:0}
+.hold b{font-size:14px}
+.hold .sm{font-size:12px;color:var(--muted)}
+.hold .val{text-align:right}
+.hold .val b{display:block;font-size:15px}
+.chartBtn{border:1px solid var(--gold);color:var(--gold);background:transparent;border-radius:8px;padding:6px 12px;font-weight:700;font-size:12px;margin-top:6px}
+.tagWait{font-size:11px;color:var(--gold);font-weight:700}
+
+/* ---------- ladder ---------- */
+.bracketHead{font-size:12px;font-weight:700;color:var(--gold);margin:14px 2px 6px;letter-spacing:.3px}
+.tier{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;background:var(--panel);
+  border:1px solid var(--line);border-radius:12px;margin-bottom:8px}
+.tier .tn{font-size:11.5px;color:var(--muted)}
+.tier .tp{font-size:17px;font-weight:800}
+.tier .own{font-size:11px;color:var(--green);font-weight:700}
+.buyBtn{background:var(--green);color:#0b1f17;border:0;border-radius:8px;font-weight:800;padding:10px 20px;
+  animation:buyPulse 10s ease-in-out infinite;animation-delay:calc(var(--i) * -0.35s)}
+@keyframes buyPulse{
+  0%{box-shadow:0 0 0 rgba(14,203,129,0);filter:brightness(.82)}
+  4%{box-shadow:0 0 22px rgba(14,203,129,.95);filter:brightness(1.35)}
+  10%{box-shadow:0 0 0 rgba(14,203,129,0);filter:brightness(.82)}
+  100%{box-shadow:0 0 0 rgba(14,203,129,0);filter:brightness(.82)}
+}
+@media (prefers-reduced-motion:reduce){.buyBtn,.sendBox{animation:none}}
+
+/* ---------- guide ---------- */
+.guideStep{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.guideStep:last-of-type{border-bottom:0}
+.gnum{flex:none;width:26px;height:26px;border-radius:50%;background:var(--panel2);color:var(--gold);font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center}
+.guideStep b{display:block;font-size:13.5px;margin-bottom:2px}
+.guideStep p{font-size:12.5px;color:var(--muted);line-height:1.55}
+.notice{background:rgba(240,185,11,.08);border:1px solid rgba(240,185,11,.35);border-radius:12px;padding:12px;font-size:12px;color:#d9c27a;line-height:1.55;margin-top:12px}
+.footer{text-align:center;color:var(--muted);font-size:11px;padding:16px 8px}
+
+/* ---------- modals ---------- */
+.modal{display:none;position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.75);padding:14px;overflow:auto}
+.sheet{max-width:480px;margin:24px auto;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+.sheet h2{font-size:19px;font-weight:800}
+.sheet .sub{color:var(--muted);font-size:12.5px;margin:3px 0 14px}
+.timer{display:flex;justify-content:space-between;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:13px;color:var(--muted)}
+.timer b{font-size:22px;color:var(--gold)}
+.timer.exp b{color:var(--red)}
+.payCard{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:4px 14px 14px;margin-bottom:12px}
+.payRow{padding:10px 0;border-bottom:1px solid var(--line)}
+.payRow:last-of-type{border-bottom:0}
+.payRow .v{font-size:16px;font-weight:700;margin-top:2px;word-break:break-all}
+.sendBox{margin-top:10px;padding:14px 10px;text-align:center;border-radius:12px;border:2px solid var(--gold);
+  background:rgba(240,185,11,.12);animation:sendPulse 1.7s ease-in-out infinite}
+.sendBox .l{font-size:11px;font-weight:800;letter-spacing:.6px;color:#f3d77a}
+.sendBox .a{font-size:32px;font-weight:800;margin-top:3px;color:#fff;text-shadow:0 0 14px rgba(240,185,11,.9)}
+@keyframes sendPulse{
+  0%,100%{box-shadow:0 0 4px rgba(240,185,11,.2);filter:brightness(.78)}
+  50%{box-shadow:0 0 28px rgba(240,185,11,.9);filter:brightness(1.3)}
+}
+.warnBox{display:none;margin-top:10px;padding:11px 12px;border-radius:10px;font-size:13px;line-height:1.5;
+  background:rgba(246,70,93,.1);border:1px solid var(--red);color:#ff9aa7}
+.bigWarn{text-align:center;padding:10px 4px 4px}
+.bigWarn .ico{font-size:46px}
+.bigWarn h2{color:var(--red);margin:6px 0}
+.bigWarn p{color:var(--muted);font-size:14px;margin-bottom:16px}
+.pkgHead{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+
+/* ---------- chat ---------- */
+.chatFab{position:fixed;right:16px;bottom:16px;z-index:60;width:56px;height:56px;border-radius:50%;border:0;background:var(--gold);
+  color:#1a1400;font-size:24px;box-shadow:0 8px 24px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}
+.chatFab .bd{position:absolute;top:-3px;right:-3px;min-width:19px;height:19px;border-radius:999px;background:var(--red);color:#fff;
+  font-size:11px;font-weight:800;display:none;align-items:center;justify-content:center;padding:0 4px}
+.chatFab .bd.on{display:flex}
+#chatOverlay{display:none;position:fixed;inset:0;z-index:150;background:var(--bg);flex-direction:column}
+#chatOverlay.open{display:flex}
+.chatTop{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+.chatTop button{background:none;border:0;color:var(--text);font-size:22px}
+#chatBody{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:8px}
+.bub{max-width:80%;padding:9px 12px;border-radius:12px;font-size:13.5px;line-height:1.45;background:var(--panel2);word-break:break-word}
+.bub.me{align-self:flex-end;background:var(--gold);color:#1a1400}
+.bub img{display:block;max-width:100%;border-radius:8px;margin-bottom:5px;cursor:pointer}
+.bub small{display:block;font-size:10px;opacity:.6;margin-top:3px}
+.chatBar{display:flex;gap:8px;align-items:center;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);background:var(--panel)}
+.chatBar input[type=text]{flex:1;min-width:0;height:44px;border-radius:22px;border:1px solid var(--line);background:var(--bg);color:var(--text);padding:0 14px;outline:none}
+.circ{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--panel2);color:var(--text);display:flex;align-items:center;justify-content:center}
+.circ.go{background:var(--gold);color:#1a1400}
+
+#loading{position:fixed;inset:0;z-index:300;display:none;align-items:center;justify-content:center;background:var(--bg);color:var(--muted);font-size:14px}
+.spin{width:22px;height:22px;border:3px solid var(--line);border-top-color:var(--gold);border-radius:50%;margin-right:10px;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<div id="loading"><div class="spin"></div><span id="loadingText">Loading…</span></div>
+
+<!-- ======================= AUTH ======================= -->
+<section id="authPage">
+  <div class="authBox">
+    <svg class="logoCoin" viewBox="0 0 100 100" aria-hidden="true">
+      <defs><linearGradient id="lg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0a8"/><stop offset=".5" stop-color="#F0B90B"/><stop offset="1" stop-color="#a87400"/></linearGradient></defs>
+      <circle cx="50" cy="50" r="48" fill="url(#lg1)"/><circle cx="50" cy="50" r="40" fill="none" stroke="#7a5200" stroke-width="2.5" stroke-dasharray="2 3.5"/>
+      <text x="50" y="60" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="26" fill="#4a3000">OMX</text>
+    </svg>
+    <h1 class="brandName">Omnix Coin</h1>
+    <p class="sub">Pick a package. Watch its chart. Withdraw anytime.</p>
+
+    <div class="seg"><button id="segLogin" class="on" onclick="showAuthTab('login')">Log in</button><button id="segSignup" onclick="showAuthTab('signup')">Create account</button></div>
+
+    <div class="authCard" id="loginCard">
+      <div class="field"><label>Phone number</label><input id="liPhone" type="tel" placeholder="+2348012345678" autocomplete="tel"></div>
+      <div class="field"><label>Password</label><input id="liPass" type="password" placeholder="Your password" autocomplete="current-password"></div>
+      <button class="btn green" onclick="signIn()">Log in</button>
+    </div>
+
+    <div class="authCard hide" id="signupCard">
+      <div class="field"><label>Phone number</label><input id="suPhone" type="tel" placeholder="+2348012345678" autocomplete="tel"></div>
+      <div class="field"><label>Password (at least 6 characters)</label><input id="suPass" type="password" placeholder="Choose a password" autocomplete="new-password"></div>
+      <div class="field"><label>State of origin</label><select id="suState"><option value="">Select your state</option></select></div>
+      <div class="field"><label>Date of birth</label><input id="suDob" type="date"></div>
+      <div class="field"><label>Gender</label>
+        <div class="radioRow"><label><input type="radio" name="suGender" value="Male"> Male</label><label><input type="radio" name="suGender" value="Female"> Female</label></div></div>
+      <div class="field"><label>Professionalism</label>
+        <select id="suProf"><option value="">Select one</option><option>Business</option><option>Working</option><option>Into Politics</option></select></div>
+      <div class="field"><label>Take your photo (this becomes your profile picture)</label>
+        <div class="photoRow">
+          <img id="suPhotoPrev" class="photoPrev" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
+          <div style="flex:1"><button class="btn" type="button" onclick="$('suPhotoInput').click()">📷 Take photo</button>
+            <div class="muted" style="font-size:11.5px;margin-top:6px" id="suPhotoNote">Use your front camera. A clear face photo is required.</div></div>
+        </div>
+        <input id="suPhotoInput" type="file" accept="image/*" capture="user" hidden onchange="onPhotoPicked(this)">
+      </div>
+      <label class="terms"><input id="suTerms" type="checkbox"><span>I understand the value of a package follows real returns posted by the business. It can go up or down, and nothing is guaranteed. I am 18 or older.</span></label>
+      <button class="btn green" id="suBtn" onclick="signUp()">Create account</button>
+    </div>
+    <div class="msg" id="authMsg"></div>
+  </div>
+</section>
+
+<!-- ======================= APP ======================= -->
+<div id="appPage">
+  <div class="topbar">
+    <div class="brandRow" onclick="openProfile()" style="cursor:pointer">
+      <img id="topAvatar" class="avatar" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
+      <div><div class="brandName">Omnix Coin</div><div class="tinyId" id="topId">—</div></div>
+    </div>
+    <span class="vbadge wait" id="topBadge">Photo submitted</span>
+  </div>
+
+  <!-- global chart -->
+  <div class="card">
+    <div class="label">OMX INDEX · ALL PACKAGES</div>
+    <div class="heroVal" id="gVal">100.00</div>
+    <div class="heroRow"><span class="pill flat" id="gPct">0.00%</span><span class="muted" id="gWhen"></span></div>
+    <div class="tf" id="gTf">
+      <button data-r="900000">15m</button><button data-r="3600000">1h</button><button data-r="14400000">4h</button>
+      <button data-r="86400000" class="on">1D</button><button data-r="0">ALL</button>
+    </div>
+    <div class="chartBox" id="gChart"></div>
+    <div class="statsRow" id="gStats"></div>
+    <div class="lastUpdate" id="gUpdate"></div>
+  </div>
+
+  <div class="actionsRow">
+    <button class="btn green" onclick="scrollToLadder()">Buy / Packages</button>
+    <button class="btn red" onclick="openWithdraw()">Withdraw</button>
+  </div>
+
+  <div class="sectionTitle">My packages</div>
+  <div class="card" id="myPackages"><div class="muted" style="font-size:13px">Loading…</div></div>
+
+  <div class="sectionTitle" id="ladderTop">Packages</div>
+  <div class="muted" style="font-size:12px;margin:-4px 2px 8px">Each package has its own chart. It moves with real returns posted by the business and can go up or down.</div>
+  <div id="ladder"></div>
+
+  <div class="sectionTitle">How <span class="brandText">Omnix Coin</span> works</div>
+  <div class="card">
+    <div class="guideStep"><div class="gnum">1</div><div><b>Pick a package</b><p>Choose the amount you want to start with, for example ₦100,000.</p></div></div>
+    <div class="guideStep"><div class="gnum">2</div><div><b>Send money within 10 minutes</b><p>Tap Buy, see the account number and the exact amount to send, then pay before the 10-minute clock runs out.</p></div></div>
+    <div class="guideStep"><div class="gnum">3</div><div><b>Tap "I Have Paid" and send your receipt</b><p>Tap the button, then take a photo of your receipt in the chat. We confirm your payment and your package starts.</p></div></div>
+    <div class="guideStep"><div class="gnum">4</div><div><b>Watch your package chart</b><p>Everyone in the same package shares one chart. It moves when we post the real returns of the business. Your value is your share of that chart.</p></div></div>
+    <div class="guideStep"><div class="gnum">5</div><div><b>Withdraw anytime</b><p>Tap Withdraw to cash out a package at its current value. If you have not bought anything, Withdraw tells you to buy first.</p></div></div>
+    <div class="notice">Important: values can go up or down. No return is guaranteed and nothing here is a promise of profit. Only invest money you can afford to lose.</div>
+  </div>
+  <div class="footer"><span class="brandText">Omnix Coin</span> · © 2026</div>
+</div>
+
+<button class="chatFab hide" id="chatFab" onclick="openChat()" aria-label="Support chat">💬<span class="bd" id="chatBd">0</span></button>
+
+<!-- ======================= MODALS ======================= -->
+<div class="modal" id="buyModal"><div class="sheet">
+  <h2 id="buyTitle">Buy package</h2>
+  <div class="sub" id="buySub"></div>
+  <div class="timer" id="buyTimer"><span>Pay within</span><b id="buyCd">10:00</b></div>
+  <div class="payCard">
+    <div class="payRow"><div class="label">Account name</div><div class="v" id="payName">…</div></div>
+    <div class="payRow"><div class="label">Bank</div><div class="v" id="payBank">…</div></div>
+    <div class="payRow"><div class="label">Account number</div><div class="v" id="payNum">…</div></div>
+    <div class="sendBox"><div class="l">SEND EXACTLY T
